@@ -1,5 +1,5 @@
 const DAY = 86_400_000;
-export const timestamp = value => { const t = Date.parse(value); return Number.isFinite(t) && new Date(t).getUTCFullYear() < 2100 ? t : null; };
+export const timestamp = value => { const t = typeof value === 'number' ? value : Date.parse(value); return Number.isFinite(t) && new Date(t).getUTCFullYear() < 2100 ? t : null; };
 export const completed = value => [true, 'Y', 1, '1'].includes(value);
 export function quantile(values, p) {
   const a = values.filter(Number.isFinite).sort((a,b)=>a-b);
@@ -44,8 +44,8 @@ export function buildQueue({deals,activities=[],tasks=[],history=[],now=Date.now
     const lastActivity=activityDates.length?Math.max(...activityDates):null;
     const activityKnown=complete.activities&&complete.tasks&&complete.history&&lastActivity!==null;
     const bucket=lastActivity!==null&&lastActivity>=now-currentDays*DAY?'current':'backlog';
-    if(!activityKnown)unknownActivityCount++; if(bucket==='current')currentCount++;else backlogCount++;
-    if(mode!=='all'&&mode!==bucket)continue;
+    if(!activityKnown)unknownActivityCount++; else if(bucket==='current')currentCount++;else backlogCount++;
+    if(mode!=='all'&&(!activityKnown||mode!==bucket))continue;
     const contributions=[], add=(code,points,details)=>contributions.push({code,points,...details});
     const pending=acts.filter(a=>!completed(a.completed)),pendingTasks=linked.filter(t=>![5,7].includes(Number(t.status)));
     const deadlines=[...pending.map(a=>timestamp(a.deadline)),...pendingTasks.map(t=>timestamp(t.deadline))].filter(t=>t!==null&&t<now);
@@ -60,7 +60,7 @@ export function buildQueue({deals,activities=[],tasks=[],history=[],now=Date.now
     const q=quantile(amounts.get(JSON.stringify([String(d.categoryId),d.currency]))??[],.75);
     if(complete.deals&&Number(d.amount)>0&&q!==null&&Number(d.amount)>=q)add('high-amount',10,{threshold:q,currency:d.currency});
     const score=contributions.reduce((sum,c)=>sum+c.points,0);
-    if(score>0)rows.push({...d,score,contributions,lastActivity,activityKnown,bucket,stageEntry});
+    if(score>0)rows.push({...d,score,contributions,lastActivity,activityKnown,bucket:activityKnown?bucket:'unknown',stageEntry});
   }
   rows.sort((a,b)=>b.score-a.score||(a.currency===b.currency?Number(b.amount||0)-Number(a.amount||0):String(a.currency).localeCompare(String(b.currency)))||(timestamp(a.updatedAt)??0)-(timestamp(b.updatedAt)??0)||String(a.id).localeCompare(String(b.id),undefined,{numeric:true}));
   return {rows:rows.slice(0,20),remaining:Math.max(0,rows.length-20),total:rows.length,currentCount,backlogCount,unknownActivityCount,complete:Object.values(complete).every(Boolean)};
@@ -70,11 +70,11 @@ export function summarize(deals,{from=null,to=null}={}) {
   if(start===null||end===null||start>=end)throw new Error('Invalid period');
   const result={currencies:{},stages:{},latest:[],closedDateBasis:'closedAt'};
   for(const d of deals){const created=timestamp(d.createdAt),close=timestamp(d.closedAt);const inPeriod=created!==null&&created>=start&&created<end;
-    const c=result.currencies[d.currency]??={openAmount:0,wonCount:0,wonAmount:0,average:null};
-    if(d.stageSemanticId==='P')c.openAmount+=Number(d.amount)||0;
-    if(d.stageSemanticId==='S'&&close!==null&&close>=start&&close<end){c.wonCount++;c.wonAmount+=Number(d.amount)||0;}
-    if(inPeriod){const key=JSON.stringify([d.categoryId,d.stageId,d.currency]);const s=result.stages[key]??={count:0,amount:0};s.count++;s.amount+=Number(d.amount)||0;result.latest.push(d);}
+    const c=result.currencies[d.currency]??={openAmount:0,wonCount:0,wonAmount:0,average:null,missingOpen:0,missingWon:0};
+    const amountKnown=d.amount!==null&&d.amount!==undefined&&d.amount!==''&&Number.isFinite(Number(d.amount));if(d.stageSemanticId==='P'){if(amountKnown)c.openAmount+=Number(d.amount);else c.missingOpen++;}
+    if(d.stageSemanticId==='S'&&close!==null&&close>=start&&close<end){c.wonCount++;if(amountKnown)c.wonAmount+=Number(d.amount);else c.missingWon++;}
+    if(inPeriod){const key=JSON.stringify([String(d.categoryId),d.stageId,d.currency]);const s=result.stages[key]??={count:0,amount:0,missing:0};s.count++;if(amountKnown)s.amount+=Number(d.amount);else s.missing++;result.latest.push(d);}
   }
-  for(const c of Object.values(result.currencies))c.average=c.wonCount?c.wonAmount/c.wonCount:null;
+  for(const c of Object.values(result.currencies))c.average=c.wonCount&&!c.missingWon?c.wonAmount/c.wonCount:null;
   result.latest.sort((a,b)=>timestamp(b.createdAt)-timestamp(a.createdAt)||Number(b.id)-Number(a.id));result.latest=result.latest.slice(0,20);return result;
 }

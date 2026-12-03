@@ -42,3 +42,9 @@
 Проверка: `npm run check` (Node.js >=22, установка пакетов не нужна). Проверяются структура, ссылки и распространённые секреты; это не полная защита от утечки и не приёмка приложения.
 
 Подход: [Harness engineering](https://openai.com/index/harness-engineering/).
+
+## Запуск приложения
+
+Интерфейс и сервер реализованы. [Инструкция](docs/DEPLOYMENT.md), [описание для проверки](docs/SUBMISSION.md).
+Демо: в PowerShell $env:DEMO_MODE='true'; npm start, затем http://localhost:3000.
+Сборка архива: npm run package. Демо содержит только вымышленные данные. Живой деплой пока не выполнялся.

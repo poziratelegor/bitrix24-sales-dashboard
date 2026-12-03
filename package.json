@@ -7,6 +7,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "check": "node scripts/check.mjs && node --test scripts/check.test.mjs test/*.test.mjs"
+    "check": "node scripts/check.mjs && node --check public/app.js && node --test scripts/check.test.mjs test/*.test.mjs",
+    "start": "node src/server/http.mjs",
+    "package": "node scripts/package.mjs"
   }
 }

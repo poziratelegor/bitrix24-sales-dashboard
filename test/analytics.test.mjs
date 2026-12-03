@@ -8,3 +8,11 @@ test('mode uses latest activity including linked tasks, rather than only deal ed
 test('queue returns20 with exact remaining count',()=>{const q=buildQueue({deals:Array.from({length:25},(_,i)=>deal(i+1)),now});assert.equal(q.rows.length,20);assert.equal(q.remaining,5);});
 test('history uses completed visits, handles returns and duplicate records',()=>{const h=[{id:1,ownerId:1,categoryId:1,stageId:'A',stageSemanticId:'P',createdAt:'2026-01-01'},{id:2,ownerId:1,categoryId:1,stageId:'B',stageSemanticId:'P',createdAt:'2026-01-03'},{id:3,ownerId:1,categoryId:1,stageId:'A',stageSemanticId:'P',createdAt:'2026-01-04'}];const stats=stageStatistics([...h,h[0]]);assert.equal(stats.get('["1","A"]').median,2);assert.equal(stats.get('["1","A"]').count,1);});
 test('sum currencies separately; missing wins yields no average; end exclusive',()=>{const s=summarize([deal(1,{amount:10}),deal(2,{currency:'USD',amount:20}),deal(3,{stageSemanticId:'S',amount:100,closedAt:'2026-06-30'})],{from:'2026-06-01',to:'2026-06-30'});assert.equal(s.currencies.RUB.openAmount,10);assert.equal(s.currencies.USD.openAmount,20);assert.equal(s.currencies.RUB.average,null);});
+
+test('numeric activity timestamps preserve their date',()=>{const q=buildQueue({deals:[deal(1)],now});assert.equal(new Date(q.rows[0].lastActivity).toISOString(),'2026-06-29T12:00:00.000Z');});
+
+test('incomplete activity has unknown mode rather than false backlog',()=>{const q=buildQueue({deals:[deal(1,{updatedAt:'2025-01-01',amount:10})],mode:'all',complete:{deals:true,activities:false,tasks:true,history:true},now});assert.equal(q.unknownActivityCount,1);assert.equal(q.backlogCount,0);assert.equal(q.rows[0].bucket,'unknown');});
+test('missing successful amount does not produce a false average',()=>{const s=summarize([deal(1,{stageSemanticId:'S',amount:null,closedAt:'2026-06-02'})],{from:'2026-06-01',to:'2026-07-01'});assert.equal(s.currencies.RUB.average,null);assert.equal(s.currencies.RUB.missingWon,1);});
+test('stage summary normalizes category IDs to strings',()=>{const s=summarize([deal(1,{categoryId:'1'})]);assert.equal(s.stages['["1","NEW","RUB"]'].count,1);});
+
+test('stage totals qualify missing amounts rather than silently treating them as zero',()=>{const s=summarize([deal(1,{amount:null})]);assert.equal(s.stages['["1","NEW","RUB"]'].missing,1);});
