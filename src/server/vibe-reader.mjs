@@ -1,0 +1,39 @@
+const BASE='https://vibecode.bitrix24.tech/v1';
+export class ApiError extends Error{constructor(status,code){super('Vibe API request failed');this.status=status;this.code=code;}}
+const READ_PATH=/^\/(?:deals|activities|tasks|users|deal-categories|stage-history)(?:\/\d+(?:\/stages)?)?$/;
+export class VibeReader {
+ constructor({appKey,sessionToken,fetchImpl=fetch}){if(!appKey?.startsWith('vibe_app_')||!sessionToken)throw new ApiError(401,'SESSION_REQUIRED');this.key=appKey;this.token=sessionToken;this.fetch=fetchImpl;}
+ async get(path,params={}){
+  if(!READ_PATH.test(path))throw new ApiError(400,'READ_ROUTE_NOT_ALLOWED');
+  const url=new URL(BASE+path);for(const[k,v]of Object.entries(params))if(v!==null&&v!==undefined)url.searchParams.set(k,String(v));
+  let response;try{response=await this.fetch(url,{method:'GET',headers:{'X-Api-Key':this.key,Authorization:'Bearer '+this.token,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(60000)});}catch{throw new ApiError(502,'UPSTREAM_UNAVAILABLE');}
+  if(!response.ok)throw new ApiError(response.status,'UPSTREAM_'+response.status);
+  let result;try{result=await response.json();}catch{throw new ApiError(502,'INVALID_RESPONSE');}
+  if(result.success!==true)throw new ApiError(502,'UNSUCCESSFUL_RESPONSE');return result;
+ }
+ async list(path,{params={},maxPages=100,pageSize=50,offset=false}={}){
+  const unique=new Map();let cursor=0,total=null;
+  for(let page=0;page<maxPages;page++){
+   let result;try{result=await this.get(path,{...params,limit:pageSize,...(offset?{offset:page*pageSize}:{'order[id]':'asc',...(cursor?{'filter[>id]':cursor}:{})})});}catch(error){return{rows:[...unique.values()],complete:false,total,error:error.code??'LOAD_FAILED'};}
+   if(!Array.isArray(result.data))return{rows:[...unique.values()],complete:false,total,error:'INVALID_COLLECTION'};
+   if(page===0&&Number.isFinite(result.meta?.total))total=result.meta.total;
+   let next=cursor;for(const row of result.data){if(row.id===null||row.id===undefined)return{rows:[...unique.values()],complete:false,total,error:'MISSING_ID'};unique.set(String(row.id),row);next=Math.max(next,Number(row.id)||0);}
+   const more=result.meta?.hasMore;
+   if(more===false)return{rows:[...unique.values()],complete:total===null||unique.size>=total,total,error:total!==null&&unique.size<total?'COUNT_MISMATCH':null};
+   if(more!==true||!result.data.length||!offset&&next<=cursor)return{rows:[...unique.values()],complete:false,total,error:'PAGINATION_STALLED'};
+   cursor=next;
+  }
+  return{rows:[...unique.values()],complete:false,total,error:'PAGE_LIMIT'};
+ }
+ async load(){
+  const [deals,activities,tasks,history,categories]=await Promise.all([
+   this.list('/deals',{params:{select:'id,title,categoryId,stageId,stageSemanticId,amount,currency,createdAt,updatedAt,closedAt,assignedById'}}),
+   this.list('/activities',{params:{'filter[ownerTypeId]':2,select:'id,ownerId,completed,deadline,updatedAt'}}),
+   this.list('/tasks',{params:{select:'id,status,ufCrmTask,changedDate,deadline'}}),
+   this.list('/stage-history',{params:{entityType:'deal'},offset:true}),this.list('/deal-categories')]);
+  const ids=[...new Set(deals.rows.map(d=>d.assignedById).filter(Boolean))];const users=[];
+  for(let i=0;i<ids.length;i+=5){const batch=await Promise.all(ids.slice(i,i+5).map(async id=>{try{const r=await this.get('/users/'+Number(id));return{id,name:r.data?.name??'',lastName:r.data?.lastName??''};}catch{return{id,name:'Сотрудник #'+id,lastName:''};}}));users.push(...batch);}
+  const stages=[];for(const c of categories.rows){try{const r=await this.get('/deal-categories/'+Number(c.id)+'/stages');stages.push(...(r.data??[]).map(s=>({...s,categoryId:c.id})));}catch{}}
+  return{deals:deals.rows,activities:activities.rows,tasks:tasks.rows,history:history.rows,categories:categories.rows,users,stages,coverage:Object.fromEntries(Object.entries({deals,activities,tasks,history,categories}).map(([k,v])=>[k,{loaded:v.rows.length,total:v.total,complete:v.complete,error:v.error}]))};
+ }
+}
