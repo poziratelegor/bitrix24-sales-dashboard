@@ -7,6 +7,6 @@
     "node": ">=22"
   },
   "scripts": {
-    "check": "node scripts/check.mjs && node --test scripts/check.test.mjs"
+    "check": "node scripts/check.mjs && node --test scripts/check.test.mjs test/*.test.mjs"
   }
 }
