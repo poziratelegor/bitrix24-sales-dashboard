@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+APIKEY/
+node_modules/
+dist/
+coverage/
+*.log
+*.sqlite
+*.sqlite-*
+*.db
+secrets/
+data/
+exports/
+.DS_Store
+Thumbs.db
