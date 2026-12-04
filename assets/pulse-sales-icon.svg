@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Пульс продаж">
+  <rect width="256" height="256" rx="56" fill="#101827"/>
+  <path d="M51 190v-37h32v37zm46 0v-62h32v62zm46 0V99h32v91zm46 0V67h20v123z" fill="#263a50"/>
+  <path d="M38 139h39l17-26 19 48 27-66 18 30 24-37h37" fill="none" stroke="#55e6c1" stroke-linecap="round" stroke-linejoin="round" stroke-width="13"/>
+  <circle cx="219" cy="88" r="10" fill="#ffc857"/>
+</svg>
