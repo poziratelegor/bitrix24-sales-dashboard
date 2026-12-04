@@ -31,15 +31,32 @@ export function createApp({appKey=process.env.VIBE_APP_KEY,appUrl=process.env.AP
    if(url.pathname==='/api/snapshot'){
     if(demo){send(res,200,demoSnapshot());return;}
     if(!session?.token){send(res,401,{error:'LOGIN_REQUIRED'});return;}
-    const reader=new VibeReader({appKey,sessionToken:session.token,fetchImpl});const snapshot=await reader.load();
-    if(snapshot.coverage.deals.error==='UPSTREAM_401'){session.token=null;send(res,401,{error:'SESSION_EXPIRED'});return;}
-    send(res,200,{...snapshot,demo:false,portalOrigin:portal});return;
+    const snapshotStartedAt=Date.now();const snapshotRequestId=randomBytes(4).toString('hex');const snapshotReply=(status,body,state)=>{console.log(JSON.stringify({event:'snapshot_response',requestId:snapshotRequestId,loadId:session.snapshotLoadId??null,status,state,elapsedMs:Date.now()-snapshotStartedAt}));send(res,status,body);};
+    console.log(JSON.stringify({event:'snapshot_request',requestId:snapshotRequestId,refresh:url.searchParams.get('refresh')==='1',cached:!!session.snapshot,loading:!!session.snapshotPromise}));
+    if(url.searchParams.get('refresh')==='1'&&!session.snapshotPromise){session.snapshot=null;session.snapshotError=null;}
+    if(!session.snapshot&&!session.snapshotPromise&&!session.snapshotError){
+     const reader=new VibeReader({appKey,sessionToken:session.token,fetchImpl});
+     const loadId=randomBytes(4).toString('hex');const loadStartedAt=Date.now();session.snapshotLoadId=loadId;console.log(JSON.stringify({event:'snapshot_load_started',loadId}));
+     session.snapshotPromise=reader.load().then(snapshot=>{
+      const sourceErrors=Object.fromEntries(Object.entries(snapshot.coverage).filter(([,v])=>!v.complete).map(([key,v])=>[key,String(v.error??'INCOMPLETE').replace(/[^A-Z0-9_,:]/g,'')]));console.log(JSON.stringify({event:'snapshot_load_finished',loadId,elapsedMs:Date.now()-loadStartedAt,incompleteSources:Object.keys(sourceErrors),sourceErrors}));
+      if(snapshot.coverage.deals.error==='UPSTREAM_401'){session.token=null;session.snapshotError={status:401,code:'SESSION_EXPIRED'};}
+      else session.snapshot=snapshot;
+      session.snapshotPromise=null;
+     }).catch(error=>{
+      const code=typeof error?.code==='string'&&/^[A-Z0-9_]+$/.test(error.code)?error.code:error?.name==='TypeError'?'TYPE_ERROR':'REQUEST_FAILED';
+      console.error(JSON.stringify({event:'snapshot_load_failed',loadId,elapsedMs:Date.now()-loadStartedAt,code}));session.snapshotError={status:502,code,requestId:loadId};session.snapshotPromise=null;
+     });
+    }
+    if(session.snapshotError){const error=session.snapshotError;if(error.status===401){snapshotReply(401,{error:error.code},'session_expired');return;}snapshotReply(502,{error:'REQUEST_FAILED',code:error.code,requestId:error.requestId},'failed');return;}
+    if(session.snapshot){snapshotReply(200,{...session.snapshot,demo:false,portalOrigin:portal},'ready');return;}
+    snapshotReply(200,{status:'loading'},'loading');return;
    }
    const assets={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/analytics.mjs':['../../src/domain/analytics.mjs','text/javascript; charset=utf-8']};
    const asset=assets[url.pathname];if(!asset){send(res,404,{error:'NOT_FOUND'});return;}
    const filename=asset[0].startsWith('../../')?new URL('../domain/analytics.mjs',import.meta.url):new URL('../../public/'+asset[0],import.meta.url);
    const body=await fs.readFile(filename);res.writeHead(200,{'Content-Type':asset[1]});res.end(body);
-  }catch{send(res,502,{error:'REQUEST_FAILED',message:'Не удалось получить данные. Повторите запрос или войдите заново.'});}
+  }catch(error){const requestId=randomBytes(4).toString('hex');const code=typeof error?.code==='string'&&/^[A-Z0-9_]+$/.test(error.code)?error.code:error?.name==='TypeError'?'TYPE_ERROR':'REQUEST_FAILED';console.error(JSON.stringify({event:'request_failed',requestId,path:url.pathname,code}));send(res,502,{error:'REQUEST_FAILED',code,requestId,message:'Не удалось получить данные. Повторите запрос или войдите заново.'});}
  });
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){const app=createApp();app.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Pulse server started'));}
+
