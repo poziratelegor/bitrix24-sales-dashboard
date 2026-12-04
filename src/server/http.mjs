@@ -59,4 +59,3 @@ export function createApp({appKey=process.env.VIBE_APP_KEY,appUrl=process.env.AP
  });
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){const app=createApp();app.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Pulse server started'));}
-
