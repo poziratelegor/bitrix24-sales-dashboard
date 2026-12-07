@@ -68,12 +68,14 @@ export function buildQueue({deals,activities=[],tasks=[],history=[],now=Date.now
 export function summarize(deals,{from=null,to=null}={}) {
   const start=from?timestamp(from):-Infinity,end=to?timestamp(to):Infinity;
   if(start===null||end===null||start>=end)throw new Error('Invalid period');
-  const result={currencies:{},stages:{},latest:[],closedDateBasis:'closedAt'};
+  const result={currencies:{},stages:{},openStages:{},latest:[],closedDateBasis:'closedAt'};
   for(const d of deals){const created=timestamp(d.createdAt),close=timestamp(d.closedAt);const inPeriod=created!==null&&created>=start&&created<end;
     const c=result.currencies[d.currency]??={openAmount:0,wonCount:0,wonAmount:0,average:null,missingOpen:0,missingWon:0};
     const amountKnown=d.amount!==null&&d.amount!==undefined&&d.amount!==''&&Number.isFinite(Number(d.amount));if(d.stageSemanticId==='P'){if(amountKnown)c.openAmount+=Number(d.amount);else c.missingOpen++;}
     if(d.stageSemanticId==='S'&&close!==null&&close>=start&&close<end){c.wonCount++;if(amountKnown)c.wonAmount+=Number(d.amount);else c.missingWon++;}
-    if(inPeriod){const key=JSON.stringify([String(d.categoryId),d.stageId,d.currency]);const s=result.stages[key]??={count:0,amount:0,missing:0};s.count++;if(amountKnown)s.amount+=Number(d.amount);else s.missing++;result.latest.push(d);}
+    const key=JSON.stringify([String(d.categoryId),d.stageId,d.currency]);
+    if(d.stageSemanticId==='P'){const open=result.openStages[key]??={count:0,amount:0,missing:0};open.count++;if(amountKnown)open.amount+=Number(d.amount);else open.missing++;}
+    if(inPeriod){const s=result.stages[key]??={count:0,amount:0,missing:0};s.count++;if(amountKnown)s.amount+=Number(d.amount);else s.missing++;result.latest.push(d);}
   }
   for(const c of Object.values(result.currencies))c.average=c.wonCount&&!c.missingWon?c.wonAmount/c.wonCount:null;
   result.latest.sort((a,b)=>timestamp(b.createdAt)-timestamp(a.createdAt)||Number(b.id)-Number(a.id));result.latest=result.latest.slice(0,20);return result;

@@ -51,7 +51,7 @@ export function createApp({appKey=process.env.VIBE_APP_KEY,appUrl=process.env.AP
     if(session.snapshot){snapshotReply(200,{...session.snapshot,demo:false,portalOrigin:portal},'ready');return;}
     snapshotReply(200,{status:'loading'},'loading');return;
    }
-   const assets={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/analytics.mjs':['../../src/domain/analytics.mjs','text/javascript; charset=utf-8']};
+   const assets={'/rules':['rules.html','text/html; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/analytics.mjs':['../../src/domain/analytics.mjs','text/javascript; charset=utf-8']};
    const asset=assets[url.pathname];if(!asset){send(res,404,{error:'NOT_FOUND'});return;}
    const filename=asset[0].startsWith('../../')?new URL('../domain/analytics.mjs',import.meta.url):new URL('../../public/'+asset[0],import.meta.url);
    const body=await fs.readFile(filename);res.writeHead(200,{'Content-Type':asset[1]});res.end(body);
