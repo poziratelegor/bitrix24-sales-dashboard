@@ -1,12 +1,23 @@
 import http from 'node:http';import fs from 'node:fs/promises';import {fileURLToPath}from 'node:url';import {randomBytes}from 'node:crypto';import {VibeReader}from './vibe-reader.mjs';import {Sessions,cookie,cookieId}from './sessions.mjs';import {demoSnapshot}from './demo.mjs';
 const BASE='https://vibecode.bitrix24.tech/v1';
-export function createApp({appKey=process.env.VIBE_APP_KEY,appUrl=process.env.APP_URL,demo=process.env.DEMO_MODE==='true',portalOrigin=process.env.PORTAL_ORIGIN,fetchImpl=fetch}={}){
+export function createApp({appKey=process.env.VIBE_APP_KEY,appUrl=process.env.APP_URL,demo=process.env.DEMO_MODE==='true',portalOrigin=process.env.PORTAL_ORIGIN,trustGateway=process.env.VIBE_TRUST_GATEWAY==='true',fetchImpl=fetch}={}){
  const sessions=new Sessions(),secure=!!appUrl?.startsWith('https://');const portal=(()=>{try{const u=new URL(portalOrigin);return u.protocol==='https:'&&u.origin===portalOrigin?u.origin:null;}catch{return null;}})();
  const send=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
  const api=async(path,body)=>{let r=await fetchImpl(BASE+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error('AUTH_FAILED');const data=await r.json();if(!data.access_token)throw Error('AUTH_FAILED');return data;};
  return http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cache-Control','no-store');
   const url=new URL(req.url,'http://local');let session=sessions.get(cookieId(req.headers.cookie));
+  if(session?.source==='gateway')session=null;
+  // Enable only behind the Black Hole Gateway, which strips client-supplied platform headers.
+  // External API calls carry no user identity and must not inherit a browser's session.
+  if(trustGateway){
+   const authorization=req.headers['x-vibe-authorization'];
+   if(req.headers['x-vibe-caller-kind']==='external-api')session=null;
+   else if(authorization!==undefined||req.headers['x-vibe-user-id']!==undefined){
+    const token=typeof authorization==='string'?/^Bearer (vibe_session_[A-Za-z0-9_-]{1,256})$/.exec(authorization)?.[1]:null;
+    session=token?sessions.fromGateway(token):null;
+   }
+  }
   const ensure=()=>{if(!session){session=sessions.create();res.setHeader('Set-Cookie',cookie(session.id,secure));}return session;};
   try{
    if(req.method!=='GET'){send(res,405,{error:'METHOD_NOT_ALLOWED'});return;}
