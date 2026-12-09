@@ -1,0 +1,25 @@
+{
+  "retrievedAt": "2026-12-09T09:56:03.1409252Z",
+  "source": "GET /v1/me",
+  "redaction": "Allowlist excerpt: credentials, portal identifiers, user and account details omitted",
+  "success": true,
+  "data": {
+    "type": "oauth_app",
+    "accessMode": "READONLY",
+    "scopes": [
+      "crm",
+      "task",
+      "tasks",
+      "entity",
+      "placement",
+      "vibe:infra",
+      "user"
+    ],
+    "writeRestriction": {
+      "restricted": "WRITE_BLOCKED_READONLY_KEY"
+    },
+    "portalWriteRestriction": {
+      "restricted": "WRITE_BLOCKED_READONLY_KEY"
+    }
+  }
+}

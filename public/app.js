@@ -1,4 +1,4 @@
-import {buildQueue,summarize,stageStatistics,timestamp}from '/analytics.mjs';
+import {buildQueue,summarize,stageStatistics,timestamp}from '/analytics.mjs?v=20261209';
 const $=id=>document.getElementById(id);let snapshot=null,pollTimer=null,refreshTimer=null,loadingTimer=null,loadErrorCode="CLIENT_RENDER_FAILED";const loadingMessages=['Получаем данные CRM…','Загрузка продолжается — дождитесь ответа CRM…','Для большого объёма данных потребуется больше времени…'];const money=(n,c)=>n===null||n===undefined||n===''||!Number.isFinite(Number(n))?'Не указано':new Intl.NumberFormat('ru-RU',{style:'currency',currency:c||'RUB',maximumFractionDigits:0}).format(n||0);const date=d=>timestamp(d)===null?'—':new Intl.DateTimeFormat('ru-RU').format(new Date(d));
 function text(tag,value,className){const el=document.createElement(tag);el.textContent=value;if(className)el.className=className;return el;}
 function stage(d){return snapshot.stages.find(s=>String(s.categoryId)===String(d.categoryId)&&(String(s.statusId??'')===String(d.stageId)||String(s.id)===String(d.stageId)))?.name??d.stageId;}
@@ -45,13 +45,13 @@ function render(){
  const queue=buildQueue({...snapshot,now:Date.now(),mode:$('mode').value,categoryId:category||null,currency,assignedById:assigned||null,complete});
  $('queuecount').textContent='Актуальное: '+queue.currentCount+' · Накопленный хвост: '+queue.backlogCount+(queue.unknownActivityCount?' · Неполная история активности: '+queue.unknownActivityCount:'');
  $('queue').replaceChildren();
- const reason=r=>r.code==='overdue'?'Просрочка: 40 + min(20, '+r.days+') = '+r.points+' баллов':r.code==='no-next-action'?'Нет незавершённых CRM-дел и задач: +30':r.code==='high-amount'?'Сумма в верхней четверти (порог '+money(r.threshold,r.currency)+'): +10':'Стадия: '+r.days.toFixed(1)+' дн. при медиане '+r.medianDays.toFixed(1)+' дн. по '+r.sampleCount+' прохождениям; '+(r.points===30?'20 + 10 за превышение 2×':'20')+' баллов';
- const shortReason=r=>r.code==='overdue'?'просроченное дело':r.code==='no-next-action'?'нет следующего действия':r.code==='high-amount'?'крупная сумма':'задержка стадии';
+ const reason=r=>r.code==='overdue'?'Просрочено CRM-дел: '+r.activityCount+'; задач: '+r.taskCount+'. Самый ранний срок: '+date(r.oldestDeadline)+' ('+r.days+' дн. просрочки). Приоритет: '+r.points+' баллов':r.code==='no-next-action'?'Нет незавершённых CRM-дел и задач: +30':r.code==='high-amount'?'Сумма в верхней четверти (порог '+money(r.threshold,r.currency)+'): +10':'Стадия: '+r.days.toFixed(1)+' дн. при медиане '+r.medianDays.toFixed(1)+' дн. по '+r.sampleCount+' прохождениям; '+(r.points===30?'20 + 10 за превышение 2×':'20')+' баллов';
+ const shortReason=r=>r.code==='overdue'?'просроченное дело':r.code==='no-next-action'?'отсутствие следующего действия':r.code==='high-amount'?'крупную сумму':'задержку стадии';
  for(const d of queue.rows){
   const li=document.createElement('li'),score=text('div',d.score,'score');score.append(text('small','баллов'));
   const info=document.createElement('div'),metadata=document.createElement('div');
   info.append(dealTitle(d));metadata.className='dealmeta';metadata.append(text('span','Стадия: '+stage(d)+' · Ответственный в CRM: '),ownerLink(d),text('span',' · '+(d.activityKnown?'активность '+date(d.lastActivity):'активность известна не полностью')));info.append(metadata);
-  info.append(text('div','Расчёт: '+d.contributions.map(r=>r.points+' '+shortReason(r)).join(' + ')+' = '+d.score+' баллов','score-breakdown'));
+  info.append(text('div','Расчёт: '+d.contributions.map(r=>r.points+' баллов за '+shortReason(r)).join(' + ')+' = '+d.score+' баллов','score-breakdown'));
   const reasons=text('div','','reasons');for(const r of d.contributions)reasons.append(text('span',reason(r)+(r.provisional?' · данные неполные':''),'reason'));
   info.append(reasons);li.append(score,info,text('div',money(d.amount,currency),'money'));$('queue').append(li);
  }

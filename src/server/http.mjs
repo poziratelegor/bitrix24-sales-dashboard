@@ -46,7 +46,7 @@ export function createApp({appKey=process.env.VIBE_APP_KEY,appUrl=process.env.AP
     console.log(JSON.stringify({event:'snapshot_request',requestId:snapshotRequestId,refresh:url.searchParams.get('refresh')==='1',cached:!!session.snapshot,loading:!!session.snapshotPromise}));
     if(url.searchParams.get('refresh')==='1'&&!session.snapshotPromise){session.snapshot=null;session.snapshotError=null;}
     if(!session.snapshot&&!session.snapshotPromise&&!session.snapshotError){
-     const reader=new VibeReader({appKey,sessionToken:session.token,fetchImpl});
+     const reader=new VibeReader({appKey,sessionToken:session.token,fetchImpl,onTiming:timing=>console.log(JSON.stringify({event:'snapshot_source_finished',loadId:session.snapshotLoadId,...timing}))});
      const loadId=randomBytes(4).toString('hex');const loadStartedAt=Date.now();session.snapshotLoadId=loadId;console.log(JSON.stringify({event:'snapshot_load_started',loadId}));
      session.snapshotPromise=reader.load().then(snapshot=>{
       const sourceErrors=Object.fromEntries(Object.entries(snapshot.coverage).filter(([,v])=>!v.complete).map(([key,v])=>[key,String(v.error??'INCOMPLETE').replace(/[^A-Z0-9_,:]/g,'')]));console.log(JSON.stringify({event:'snapshot_load_finished',loadId,elapsedMs:Date.now()-loadStartedAt,incompleteSources:Object.keys(sourceErrors),sourceErrors}));

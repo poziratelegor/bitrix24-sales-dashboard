@@ -36,6 +36,7 @@ export function buildQueue({deals,activities=[],tasks=[],history=[],now=Date.now
   const amounts=new Map();
   for(const d of open){const key=JSON.stringify([String(d.categoryId),d.currency]);if(!amounts.has(key))amounts.set(key,[]);if(Number(d.amount)>0)amounts.get(key).push(Number(d.amount));}
   const stats=stageStatistics(history), rows=[]; let currentCount=0,backlogCount=0,unknownActivityCount=0;
+  const thresholds=new Map([...amounts].map(([key,values])=>[key,quantile(values,.75)]));
   for(const d of open) {
     if(categoryId!==null&&String(d.categoryId)!==String(categoryId)||currency!==null&&d.currency!==currency||assignedById!==null&&String(d.assignedById)!==String(assignedById))continue;
     const acts=activityBy.get(String(d.id))??[], linked=taskBy.get(String(d.id))??[];
@@ -48,8 +49,9 @@ export function buildQueue({deals,activities=[],tasks=[],history=[],now=Date.now
     if(mode!=='all'&&(!activityKnown||mode!==bucket))continue;
     const contributions=[], add=(code,points,details)=>contributions.push({code,points,...details});
     const pending=acts.filter(a=>!completed(a.completed)),pendingTasks=linked.filter(t=>![5,7].includes(Number(t.status)));
-    const deadlines=[...pending.map(a=>timestamp(a.deadline)),...pendingTasks.map(t=>timestamp(t.deadline))].filter(t=>t!==null&&t<now);
-    if(deadlines.length){const overdueDays=Math.floor((now-Math.min(...deadlines))/DAY);add('overdue',40+Math.min(20,overdueDays),{days:overdueDays,provisional:!complete.activities||!complete.tasks});}
+    const overdueActivities=pending.filter(a=>timestamp(a.deadline)!==null&&timestamp(a.deadline)<now),overdueTasks=pendingTasks.filter(t=>timestamp(t.deadline)!==null&&timestamp(t.deadline)<now);
+    const deadlines=[...overdueActivities,...overdueTasks].map(x=>timestamp(x.deadline));
+    if(deadlines.length){const oldestDeadline=Math.min(...deadlines),overdueDays=Math.floor((now-oldestDeadline)/DAY);add('overdue',40+Math.min(20,overdueDays),{days:overdueDays,activityCount:overdueActivities.length,taskCount:overdueTasks.length,oldestDeadline,provisional:!complete.activities||!complete.tasks});}
     else if(complete.activities&&complete.tasks&&!pending.length&&!pendingTasks.length)add('no-next-action',30,{});
     const latest=hist.at(-1);let stageEntry=null;
     if(latest&&latest.stageId===d.stageId&&String(latest.categoryId)===String(d.categoryId)) {
@@ -57,7 +59,7 @@ export function buildQueue({deals,activities=[],tasks=[],history=[],now=Date.now
     }
     const stat=stats.get(JSON.stringify([String(d.categoryId),d.stageId]));
     if(complete.history&&stageEntry!==null&&stat?.count>=10&&stat.median>0){const age=(now-stageEntry)/DAY;if(age>stat.median)add('stage-delay',age>2*stat.median?30:20,{days:age,medianDays:stat.median,sampleCount:stat.count});}
-    const q=quantile(amounts.get(JSON.stringify([String(d.categoryId),d.currency]))??[],.75);
+    const q=thresholds.get(JSON.stringify([String(d.categoryId),d.currency]))??null;
     if(complete.deals&&Number(d.amount)>0&&q!==null&&Number(d.amount)>=q)add('high-amount',10,{threshold:q,currency:d.currency});
     const score=contributions.reduce((sum,c)=>sum+c.points,0);
     if(score>0)rows.push({...d,score,contributions,lastActivity,activityKnown,bucket:activityKnown?bucket:'unknown',stageEntry});
